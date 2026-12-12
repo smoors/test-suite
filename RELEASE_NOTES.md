@@ -1,4 +1,74 @@
-# Release notes for EESSI test suite
+# EESSI test-suite release notes
+
+v1.1.1 (3 December 2026)
+------------------------
+This is a patch release of the EESSI test-suite
+
+New tests:
+
+* Add OpenFOAM lid-driven cavity test for the OpenFOAM.org flavour of OpenFOAM (`OpenFOAM/<N>` modules), next to
+  the existing test for the OpenCFD (openfoam.com) flavour (`OpenFOAM/v<N>` modules). The existing test is moved to
+  `tests/apps/openfoam_com`, and its test classes are renamed from `EESSI_OPENFOAM_LID_DRIVEN_CAVITY_*` to
+  `EESSI_OPENFOAM_COM_LID_DRIVEN_CAVITY_*` (#353)
+
+Enhancements:
+
+* Don't hardcode the EESSI versions in `set_common_required_config`: all EESSI versions found by Lmod are now added
+  as ReFrame environments by default. The new `add_eessi_versions` argument limits this to specific versions (or
+  turns it off), and adding the `NO_EESSI` marker to a partition's `environs` keeps EESSI environments off that
+  partition. Environments already defined in the site configuration are no longer redefined (#362)
+* Add a warning if `find_modules` finds no modules in a partition/environment, or no modules that match the
+  requested pattern, and log `$MODULEPATH` to make this easier to debug (#352)
+* Improve the Lmod check in `run_reframe.sh`: fall back to the Lmod from EESSI if the system Lmod is older than 8.7
+  (the minimum needed by the EESSI modules), and add a `USE_MODULECMD_FROM_EESSI` option to force using the Lmod from
+  EESSI. The CI README now documents all options and their defaults (#367)
+
+Bug fixes:
+
+* Fix `find_modules` ignoring the environment mapping, so modules could end up in the wrong ReFrame
+  environment (#364)
+* Fix `KeyError` for EasyBuild toolchains (e.g. `GCC`) caused by ReFrame changing `sys.path`, by discovering all
+  EasyBuild toolchains up front and restoring `sys.path` afterwards (see
+  https://github.com/reframe-hpc/reframe/issues/3753 for details) (#370)
+* Explicitly check for Lmod (rather than any `module` command) in `run_reframe.sh`, since the EESSI modules are Lua
+  modules (#365)
+* Fix the `common_eessi_init()` deprecation message, which had a typo in the CVMFS path, and improve its
+  guidance (#352)
+
+Other changes:
+
+* Update ReFrame configuration for the HCA RISC-V cluster at BSC to use EESSI 2026.06 only (#361, #366)
+* Make `run_reframe.sh` more verbose for easier debugging (#363)
+* Print the log file location in `run_reframe_wrapper.sh` (#352)
+* Fix `module unuse $MODULEPATH` in `settings_example.py`, and document the new options for selecting EESSI
+  versions (#362)
+
+v1.1.0 (26 October 2026)
+------------------------
+This is a minor release of the EESSI test-suite
+
+New tests:
+
+* Add support for `ESPResSo` versions `5.0-dev`, `5.0.1`, `5.1-dev` (#355)
+
+Enhancements:
+
+* Add support for `prepare_cmds` in the EESSI `environments`, improving support
+  for running tests with local environments. Before this, the EESSI
+  environment’s  `prepare_cmds` had to be defined in the `partitions` section of
+  the configuration file,  which could conflict with testing local
+  environments. (#354)
+
+Bug fixes:
+
+* Add check for ReFrame version as versions >=4.10.1,<4.11' are not supported (see
+  https://github.com/reframe-hpc/reframe/issues/3723 for details) (#357)
+* Make sure latest EESSI test suite release version in `run_reframe.sh` is correctly calculated (#348, #349, #350)
+
+Other changes:
+
+* Remove deprecated `common_eessi_init()` from `settings_example.py` (#358)
+* Convert `RELEASE_NOTES.md` to Markdown (#351)
 
 v1.0.0 (29 July 2026)
 ---------------------

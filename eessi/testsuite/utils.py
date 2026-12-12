@@ -26,15 +26,30 @@ _unique_msg_ids = []
 _modules_cache = {}
 _mod_hierarchies = {}
 
+orig_sys_path = list(sys.path)
 try:
     from easybuild.framework.easyconfig.easyconfig import get_toolchain_hierarchy
     from easybuild.tools.options import set_up_configuration
+    from easybuild.tools.toolchain.utilities import search_toolchain
     # avoid checking index
     os.environ['EASYBUILD_IGNORE_INDEX'] = '1'
     set_up_configuration(args='')
+    # set_up_configuration inserts an entry at sys.path[0], which makes reframe's index-based
+    # temp_sys_path cleanup drop site-packages from sys.path. EasyBuild's lazy toolchain discovery
+    # would then only find GCCcore, so discover all toolchains now while sys.path is still intact.
+    search_toolchain('')
     _eb_is_available = True
 except ImportError:
     pass
+finally:
+    # Restore the original sys-path, in case EasyBuild modified it
+    # Currently, ReFrame doesn't expect the sys-path to change
+    # See https://github.com/reframe-hpc/reframe/issues/3753
+    sys.path[:] = orig_sys_path
+
+
+def make_red(msg):
+    return f'\033[31m{msg}\033[0m'
 
 
 class EESSIError(ReframeFatalError):
@@ -46,7 +61,7 @@ class EESSIError(ReframeFatalError):
         addendum = '\nRerun with `TRACEBACK=1 reframe ...` to show the full traceback.'
 
     def __str__(self):
-        return super().__str__() + EESSIError.addendum
+        return make_red(super().__str__()) + EESSIError.addendum
 
 
 def log(msg, logger=printer.debug):
@@ -160,8 +175,8 @@ def find_modules(regex: str, environ_mapping=None, name_only=True) -> Iterator[T
         if environ_mapping is None:
             return True
 
-        for patt, env in environ_mapping.items():
-            if re.match(patt, mod) and env == env:
+        for patt, mapped_env in environ_mapping.items():
+            if re.match(patt, mod) and mapped_env == env:
                 return True
 
         return False
@@ -174,26 +189,48 @@ def find_modules(regex: str, environ_mapping=None, name_only=True) -> Iterator[T
         if part.fullname not in _modules_cache:
             _modules_cache[part.fullname] = {}
         for env in part.environs:
-            if env.name not in _modules_cache[part.fullname]:
+            env_modules = _modules_cache[part.fullname].get(env.name)
+            if env_modules is None:
                 log(f'Getting available modules for ({part.fullname}, {env.name})')
                 rt.loadenv(part.local_env, env)
+                log(f'Loaded modules: {ms.loaded_modules()}')
                 available_modules = sorted(ms.available_modules())
-                _modules_cache[part.fullname][env.name] = [mod for mod in available_modules if not mod.endswith('/')]
+                env_modules = [mod for mod in available_modules if not mod.endswith('/')]
+                _modules_cache[part.fullname][env.name] = env_modules
+                modulepath = os.getenv('MODULEPATH')
                 snap0.restore()
+                if env_modules:
+                    msg = f"Found {len(env_modules)} modules for partition '{part.fullname}' environment '{env}'"
+                    msg += f" ($MODULEPATH: {modulepath})"
+                    log(msg)
+                else:
+                    msg = f"No modules found in partition '{part.fullname}' environment '{env}'"
+                    msg += f" ($MODULEPATH: {modulepath})"
+                    getlogger().warning(msg)
             seen = set()
             dupes = []
-            for mod in _modules_cache[part.fullname][env.name]:
+
+            if not env_modules:
+                continue
+
+            has_matches = False
+
+            for mod in env_modules:
                 modmod = mod
                 if name_only:
                     modmod = name_only_re.sub('', mod)
                 if regex_re.search(modmod):
                     log(f"Matched module {mod} with regex {regex}")
+                    has_matches = True
                     if mod in seen:
                         dupes.append(mod)
                     else:
                         seen.add(mod)
                     if _is_valid_for_env(mod, env.name):
                         yield (part.fullname, env.name, mod)
+
+            if not has_matches:
+                getlogger().warning(f"No '{regex}' modules found in partition '{part.fullname}' environment '{env}'")
 
             if dupes:
                 err_msg = (

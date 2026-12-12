@@ -19,7 +19,7 @@ Example configuration file
 """
 import os
 
-from eessi.testsuite.common_config import (common_eessi_init, common_general_config, common_logging_config,
+from eessi.testsuite.common_config import (common_general_config, common_logging_config,
                                            set_common_required_config)
 from eessi.testsuite.constants import EXTRAS, FEATURES, SCALES, DEVICE_TYPES, GPU_VENDORS
 
@@ -41,12 +41,6 @@ site_configuration = {
                     'launcher': 'mpirun',
                     'access': ['-p cpu', '--export=None'],
                     'prepare_cmds': [
-                        # If your system doesn't have an Lmod installation by default on the batch nodes
-                        # Uncommenting the following two lines will use one from EESSI. Note that it is up to you
-                        # to pick a version for EESSI from which you'd like to use the lmod installation - it's
-                        # hard-coded to 2025.06 here.
-                        # 'source /cvmfs/software.eessi.io/2025.06/init/lmod/bash',
-                        # 'module unload EESSI',
                         # Pass job environment variables like $PATH, etc., into job steps
                         'export SLURM_EXPORT_ENV=ALL',
                     ],
@@ -77,7 +71,6 @@ site_configuration = {
                     'launcher': 'mpirun',
                     'access': ['-p gpu', '--export=None'],
                     'prepare_cmds': [
-                        common_eessi_init(),
                         # Pass job environment variables like $PATH, etc., into job steps
                         'export SLURM_EXPORT_ENV=ALL',
                     ],
@@ -123,14 +116,26 @@ site_configuration = {
     ],
 }
 
-# Set prepare commands for making EESSI modules available
+# Set prepare commands for making EESSI modules available in the test jobs.
+# Note: make sure that the EESSI modules are also available (in $MODULEPATH) before starting ReFrame:
+# the prepare commands only run in the test jobs, while EESSI versions and software are detected at startup.
 eessi_prepare_cmds = [
-    'unset MODULEPATH',
+    'module unuse $MODULEPATH',
     'module use /cvmfs/software.eessi.io/init/modules',
-    # If the system doesn’t have an Lmod installation by default, the following commands will use the one from EESSI
-    # 'source /cvmfs/software.eessi.io/2025.06/init/lmod/bash',
+    # If the system doesn’t have an Lmod installation by default, the following
+    # commands will use the one from EESSI. Note that it is up to you to pick a
+    # version for EESSI from which you'd like to use the lmod installation -
+    # it's hard-coded to 2026.06 here.
+    # 'source /cvmfs/software.eessi.io/2026.06/init/lmod/bash',
     # 'module unload EESSI',
 ]
 
 # Set common Slurm config options
+# By default, all EESSI versions found by Lmod are added as environments to every partition.
+# To change this for all partitions, use the add_eessi_versions argument:
+# - add_eessi_versions=['2025.06']: only add these versions
+# - add_eessi_versions=False: add no versions, define the EESSI environments and partition environs yourself
+# To change this for a single partition, set its environs:
+# - 'environs': ['EESSI-2025.06']: only use these EESSI versions
+# - 'environs': ['my_env', NO_EESSI]: don't add EESSI environments (NO_EESSI is in eessi.testsuite.constants)
 set_common_required_config(site_configuration, eessi_prepare_cmds=eessi_prepare_cmds)
