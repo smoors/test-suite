@@ -1,6 +1,24 @@
+import json
+import os
+from pathlib import Path
+
 from eessi.testsuite.common_config import (common_general_config, common_logging_config,
                                            get_sbatch_account, set_common_required_config)
 from eessi.testsuite.constants import EXTRAS, FEATURES, DEVICE_TYPES, SCALES, GPU_VENDORS
+
+# make sure GPU modules in the EESSI software stack can be found on the login nodes
+# cc90 corresponds to H200 GPUs
+os.environ['EESSI_ACCELERATOR_TARGET_OVERRIDE'] = 'accel/nvidia/cc90'
+
+CONFIG_DIR = Path(__file__).resolve().parent
+TOPOLOGY_DIR = CONFIG_DIR / 'topology'
+
+
+def load_processor(system, partition):
+    path = TOPOLOGY_DIR / system / f'{partition}.json'
+
+    with path.open() as f:
+        return json.load(f)
 
 
 # Site Configuration
@@ -9,19 +27,14 @@ site_configuration = {
         {
             'name': 'sofia',
             'descr': 'VSC sofia',
-            'hostnames': ['*'],
+            'hostnames': ['.*'],
             'modules_system': 'lmod',
             'partitions': [
                 {
                     'name': 'zen5_dense',
                     'access': [f'-A {get_sbatch_account()} --partition=zen5_dense'],
                     'descr': '384-core Zen5 CPU partition',
-                    'processor': {
-                        'num_cpus': 384,
-                        'num_sockets': 2,
-                        'num_cpus_per_socket': 192,
-                        'num_cpus_per_core': 1,
-                    },
+                    'processor': load_processor('sofia', 'zen5_dense'),
                     'environs': ['localenv'],
                     'extras': {
                         EXTRAS.MEM_PER_NODE: 42008848,
@@ -34,12 +47,7 @@ site_configuration = {
                     'name': 'zen4_h200',
                     'access': [f'-A {get_sbatch_account()} --partition=zen4_h200'],
                     'descr': '8-GPU H200 GPU partition',
-                    'processor': {
-                        'num_cpus': 192,
-                        'num_sockets': 2,
-                        'num_cpus_per_socket': 96,
-                        'num_cpus_per_core': 1,
-                    },
+                    'processor': load_processor('sofia', 'zen4_h200'),
                     'environs': ['localenv'],
                     'extras': {
                         EXTRAS.MEM_PER_NODE: 33030426,
@@ -76,15 +84,10 @@ site_configuration = {
 common_sofia_config = {
     'scheduler': 'slurm',
     'launcher': 'mpirun',
-    'max_jobs': 1,
+    'max_jobs': 10,
 }
 for system in site_configuration['systems']:
     for partition in system['partitions']:
         partition.update(common_sofia_config)
 
-# Set common Slurm config options
-eessi_prepare_cmds = [
-    'export MODULEPATH=/cvmfs/software.eessi.io/init/modules',
-    'export LMOD_IGNORE_CACHE=1',  # workaround for Lmod issue, should be fixed with newer Lmod version
-]
-set_common_required_config(site_configuration, set_memory=False, eessi_prepare_cmds=eessi_prepare_cmds)
+set_common_required_config(site_configuration, set_memory=False)
