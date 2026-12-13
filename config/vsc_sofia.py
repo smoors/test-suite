@@ -1,24 +1,8 @@
-import json
 import os
-from pathlib import Path
 
 from eessi.testsuite.common_config import (common_general_config, common_logging_config,
                                            get_sbatch_account, set_common_required_config)
 from eessi.testsuite.constants import EXTRAS, FEATURES, DEVICE_TYPES, SCALES, GPU_VENDORS
-
-# make sure GPU modules in the EESSI software stack can be found on the login nodes
-# cc90 corresponds to H200 GPUs
-os.environ['EESSI_ACCELERATOR_TARGET_OVERRIDE'] = 'accel/nvidia/cc90'
-
-CONFIG_DIR = Path(__file__).resolve().parent
-TOPOLOGY_DIR = CONFIG_DIR / 'topology'
-
-
-def load_processor(system, partition):
-    path = TOPOLOGY_DIR / system / f'{partition}.json'
-
-    with path.open() as f:
-        return json.load(f)
 
 
 # Site Configuration
@@ -34,8 +18,6 @@ site_configuration = {
                     'name': 'zen5_dense',
                     'access': [f'-A {get_sbatch_account()} --partition=zen5_dense'],
                     'descr': '384-core Zen5 CPU partition',
-                    'processor': load_processor('sofia', 'zen5_dense'),
-                    'environs': ['localenv'],
                     'extras': {
                         EXTRAS.MEM_PER_NODE: 42008848,
                     },
@@ -47,8 +29,7 @@ site_configuration = {
                     'name': 'zen4_h200',
                     'access': [f'-A {get_sbatch_account()} --partition=zen4_h200'],
                     'descr': '8-GPU H200 GPU partition',
-                    'processor': load_processor('sofia', 'zen4_h200'),
-                    'environs': ['localenv'],
+                    'env_vars': [['EESSI_ACCELERATOR_TARGET_OVERRIDE', 'accel/nvidia/cc90']],
                     'extras': {
                         EXTRAS.MEM_PER_NODE: 33030426,
                         EXTRAS.GPU_VENDOR: GPU_VENDORS.NVIDIA,
@@ -75,6 +56,7 @@ site_configuration = {
     'general': [
         {
             **common_general_config(),
+            'topology_prefix': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'topology'),
         }
     ],
     'logging': common_logging_config(),
@@ -86,8 +68,11 @@ common_sofia_config = {
     'launcher': 'mpirun',
     'max_jobs': 10,
 }
+
 for system in site_configuration['systems']:
     for partition in system['partitions']:
         partition.update(common_sofia_config)
+        # add localenv to each partition
+        partition['environs'] = partition.get('environs', []) + ['localenv']
 
 set_common_required_config(site_configuration, set_memory=False)
